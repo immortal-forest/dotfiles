@@ -232,9 +232,6 @@ pkill -USR2 -O 2 -x ghostty 2>/dev/null || true
 # spicetify relaunches never inherits (and holds) setwall.lock.
 ( setsid "$(dirname "$(readlink -f "$0")")/spotify-retheme" >/dev/null 2>&1 9>&- & ) || true
 
-# Crush80 keyboard: colour the keys from the final seed. No-op when it's unplugged.
-[ -x "$HOME/.local/bin/crush80" ] && "$HOME/.local/bin/crush80" wall >/dev/null 2>&1 || true
-
 if [ -z "${RETHEME_ONLY:-}" ]; then
     printf '%s\n' "$img" > "$HOME/.cache/astralis/current-wallpaper"
 fi

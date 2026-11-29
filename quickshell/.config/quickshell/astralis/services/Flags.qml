@@ -76,6 +76,9 @@ Singleton {
     property alias musicViz: adapter.musicViz
     property alias vizColorCycle: adapter.vizColorCycle
     property alias vizLayout: adapter.vizLayout
+    property alias kbdLights: adapter.kbdLights
+    property alias kbdColors: adapter.kbdColors
+    property alias kbdBrightness: adapter.kbdBrightness
     property alias vizFill: adapter.vizFill
     property alias rainLength: adapter.rainLength
     property alias rainSequence: adapter.rainSequence
@@ -411,6 +414,15 @@ Singleton {
             // topHalf (top, bleeding ~40% down the sides) | topSides (one wave up, across and down, round the top corners) |
             // all (one loop round the whole screen).
             property string vizLayout: "topBottom"
+            // Crush80 keyboard lights, read by ~/.local/bin/crush80 (its daemon owns the
+            // board; the shell only stores the choice): "still" (a resting look) |
+            // "music" (plays the sound, still look when quiet) | "off" (stock effect).
+            property string kbdLights: "music"
+            // Keyboard colours, still and music alike: "wall" (wallpaper palette) | "rgb" (rainbow).
+            property string kbdColors: "wall"
+            // Keyboard master brightness, percent: the daemon scales its colours by it
+            // (the board's own level is held at full while it runs).
+            property int kbdBrightness: 100
             // Full-screen visualizer body: "transparent" (glass that fades
             // toward the screen edge) | "opaque" (one solid fill, the old look).
             property string vizFill: "transparent"

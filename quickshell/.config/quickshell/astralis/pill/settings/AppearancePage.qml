@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell.Io
 import ".."
 import "../../colors"
 import "../../services"
@@ -27,6 +28,20 @@ SettingsPage {
 
     contentY: flick.contentY
 
+    /**
+     * The Crush80 keyboard section belongs to a separate project (the crush80
+     * lights daemon, ~/dev/crush80-re/host): shown only when its binary is
+     * installed, re-checked each time the page opens.
+     */
+    property bool kbdInstalled: false
+    Process {
+        id: kbdProbe
+        command: ["sh", "-c", "test -x \"$HOME/.local/bin/crush80\""]
+        onExited: (code) => root.kbdInstalled = (code === 0)
+    }
+    Component.onCompleted: kbdProbe.running = true
+    onActiveChanged: if (active) kbdProbe.running = true
+
     readonly property var vizLayouts: [
         { label: "Top", value: "top" }, { label: "Bottom", value: "bottom" },
         { label: "Top + bottom", value: "topBottom" }, { label: "Sides", value: "sides" },
@@ -52,6 +67,15 @@ SettingsPage {
             { item: vizLayoutRow, kind: "seg", vals: root.vizLayouts.map(function (o) { return o.value; }), get: function () { return Flags.vizLayout; }, set: function (v) { Flags.vizLayout = v; } },
             { item: vizCycleRow, kind: "toggle", get: function () { return Flags.vizColorCycle; }, set: function (v) { Flags.vizColorCycle = v; } },
             { item: vizFillRow, kind: "seg", vals: ["transparent", "opaque"], get: function () { return Flags.vizFill; }, set: function (v) { Flags.vizFill = v; } },
+        );
+        // Keyboard rows only exist when the crush80 lights daemon is installed.
+        if (root.kbdInstalled)
+            r.push(
+                { item: kbdRow, kind: "seg", vals: ["still", "music", "off"], get: function () { return Flags.kbdLights; }, set: function (v) { Flags.kbdLights = v; } },
+                { item: kbdColorRow, kind: "seg", vals: ["wall", "rgb"], get: function () { return Flags.kbdColors; }, set: function (v) { Flags.kbdColors = v; } },
+                { item: kbdBrightRow, kind: "seg", vals: [25, 50, 75, 100], get: function () { return Flags.kbdBrightness; }, set: function (v) { Flags.kbdBrightness = v; } }
+            );
+        r.push(
             { item: glyphRow, kind: "toggle", get: function () { return Flags.showGlyphs; }, set: function (v) { Flags.showGlyphs = v; } },
             { item: scaleRow, kind: "seg", vals: [0.9, 1.0, 1.1, 1.25], get: function () { return Flags.uiScale; }, set: function (v) { Flags.uiScale = v; } },
             { item: dashScaleRow, kind: "seg", vals: [0.7, 0.8, 0.9, 1.0], get: function () { return Flags.dashScale; }, set: function (v) { Flags.dashScale = v; } },
@@ -280,6 +304,65 @@ SettingsPage {
                         options: [{ label: "Transparent", value: "transparent" }, { label: "Opaque", value: "opaque" }]
                         value: Flags.vizFill
                         onPicked: (v) => Flags.vizFill = v
+                    }
+                }
+            }
+
+            // Crush80 RGB keyboard: the crush80 daemon reads these three flags and
+            // drives the keys; the shell never talks to the board.
+            SettingsSection {
+                visible: root.kbdInstalled
+                s: root.s
+                surface: root
+                title: "Keyboard"
+                key: "appearance/keyboard"
+
+                SettingsRow {
+                    id: kbdRow
+                    surface: root
+                    name: "Keyboard lights"
+                    sub: "Still, or the keys play the music and settle back when it stops"
+                    captionOnFocus: true
+                    icon: "keyboard"
+
+                    SettingsSeg {
+                        s: root.s
+                        options: [{ label: "Still", value: "still" }, { label: "Music", value: "music" }, { label: "Off", value: "off" }]
+                        value: Flags.kbdLights
+                        onPicked: (v) => Flags.kbdLights = v
+                    }
+                }
+
+                SettingsRow {
+                    id: kbdColorRow
+                    surface: root
+                    name: "Keyboard colours"
+                    sub: "The wallpaper palette, or a rainbow drifting across the board"
+                    captionOnFocus: true
+                    icon: "sparkles"
+
+                    SettingsSeg {
+                        s: root.s
+                        options: [{ label: "Wallpaper", value: "wall" }, { label: "RGB", value: "rgb" }]
+                        value: Flags.kbdColors
+                        onPicked: (v) => Flags.kbdColors = v
+                    }
+                }
+
+                SettingsRow {
+                    id: kbdBrightRow
+                    last: true
+                    surface: root
+                    name: "Keyboard brightness"
+                    sub: "How bright the keys glow, still and music alike"
+                    captionOnFocus: true
+                    icon: "sun"
+
+                    SettingsSeg {
+                        s: root.s
+                        options: [{ label: "25%", value: 25 }, { label: "50%", value: 50 }, { label: "75%", value: 75 }, { label: "100%", value: 100 }]
+                        value: Flags.kbdBrightness
+                        onPicked: (v) => Flags.kbdBrightness = v
                     }
                 }
             }
