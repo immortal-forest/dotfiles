@@ -414,8 +414,8 @@ Singleton {
             // topHalf (top, bleeding ~40% down the sides) | topSides (one wave up, across and down, round the top corners) |
             // all (one loop round the whole screen).
             property string vizLayout: "topBottom"
-            // Crush80 keyboard lights, read by ~/.local/bin/crush80 (its daemon owns the
-            // board; the shell only stores the choice): "still" (a resting look) |
+            // Crush80 keyboard lights, read by the separate crush80 daemon (it owns the
+            // board; the shell only stores the choice, and works the same without it): "still" (a resting look) |
             // "music" (plays the sound, still look when quiet) | "off" (stock effect).
             property string kbdLights: "music"
             // Keyboard colours, still and music alike: "wall" (wallpaper palette) | "rgb" (rainbow).

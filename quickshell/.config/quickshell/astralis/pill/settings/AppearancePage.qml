@@ -30,14 +30,17 @@ SettingsPage {
 
     /**
      * The Crush80 keyboard section belongs to a separate project (the crush80
-     * lights daemon, ~/dev/crush80-re/host): shown only when its binary is
-     * installed, re-checked each time the page opens.
+     * lights daemon, ~/dev/crush80-re/host). astralis doesn't depend on it:
+     * the section shows only while that daemon is running AND reports the
+     * keyboard connected (its pid + status files in $XDG_RUNTIME_DIR), and
+     * is re-checked each time the page opens. No daemon, or no keyboard: hidden.
      */
-    property bool kbdInstalled: false
+    property bool kbdPresent: false
     Process {
         id: kbdProbe
-        command: ["sh", "-c", "test -x \"$HOME/.local/bin/crush80\""]
-        onExited: (code) => root.kbdInstalled = (code === 0)
+        command: ["sh", "-c", "d=${XDG_RUNTIME_DIR:-/tmp}; kill -0 \"$(cat \"$d/crush80.pid\" 2>/dev/null)\" 2>/dev/null"
+            + " && s=$(cat \"$d/crush80.status\" 2>/dev/null) && case \"$s\" in ''|waiting*|'keyboard found'*) exit 1;; esac"]
+        onExited: (code) => root.kbdPresent = (code === 0)
     }
     Component.onCompleted: kbdProbe.running = true
     onActiveChanged: if (active) kbdProbe.running = true
@@ -68,8 +71,8 @@ SettingsPage {
             { item: vizCycleRow, kind: "toggle", get: function () { return Flags.vizColorCycle; }, set: function (v) { Flags.vizColorCycle = v; } },
             { item: vizFillRow, kind: "seg", vals: ["transparent", "opaque"], get: function () { return Flags.vizFill; }, set: function (v) { Flags.vizFill = v; } },
         );
-        // Keyboard rows only exist when the crush80 lights daemon is installed.
-        if (root.kbdInstalled)
+        // Keyboard rows only exist while the crush80 daemon is running with the keyboard there.
+        if (root.kbdPresent)
             r.push(
                 { item: kbdRow, kind: "seg", vals: ["still", "music", "off"], get: function () { return Flags.kbdLights; }, set: function (v) { Flags.kbdLights = v; } },
                 { item: kbdColorRow, kind: "seg", vals: ["wall", "rgb"], get: function () { return Flags.kbdColors; }, set: function (v) { Flags.kbdColors = v; } },
@@ -311,7 +314,7 @@ SettingsPage {
             // Crush80 RGB keyboard: the crush80 daemon reads these three flags and
             // drives the keys; the shell never talks to the board.
             SettingsSection {
-                visible: root.kbdInstalled
+                visible: root.kbdPresent
                 s: root.s
                 surface: root
                 title: "Keyboard"
