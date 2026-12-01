@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import Quickshell.Io
 import ".."
 import "../../colors"
@@ -45,6 +46,42 @@ SettingsPage {
     Component.onCompleted: kbdProbe.running = true
     onActiveChanged: if (active) kbdProbe.running = true
 
+    /**
+     * The rows are a remote for crush80's own settings file (plain `key = value`,
+     * owned by the daemon): read here, changed with `crush80 set`, so they show
+     * what the file says even when it's edited by hand or the Super+Shift+K bind.
+     */
+    readonly property string kbdBin: Quickshell.env("HOME") + "/.local/bin/crush80"
+    property var kbd: ({})
+    FileView {
+        path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/crush80/config"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: root.kbd = root.parseKbd(text())
+    }
+    function parseKbd(t) {
+        const o = {};
+        for (const line of t.split("\n")) {
+            const s = line.trim();
+            if (!s || s[0] === "#")
+                continue;
+            const c = s.indexOf(" # ");
+            const body = c >= 0 ? s.slice(0, c) : s;
+            const eq = body.indexOf("=");
+            if (eq > 0)
+                o[body.slice(0, eq).trim()] = body.slice(eq + 1).trim();
+        }
+        return o;
+    }
+    function kbdGet(k, d) { return root.kbd[k] !== undefined ? root.kbd[k] : d; }
+    function kbdSet(k, v) {
+        const o = Object.assign({}, root.kbd);
+        o[k] = String(v);
+        root.kbd = o; // show it now; the file change confirms it
+        Quickshell.execDetached([root.kbdBin, "set", k, String(v)]);
+    }
+
     readonly property var vizLayouts: [
         { label: "Top", value: "top" }, { label: "Bottom", value: "bottom" },
         { label: "Top + bottom", value: "topBottom" }, { label: "Sides", value: "sides" },
@@ -74,9 +111,11 @@ SettingsPage {
         // Keyboard rows only exist while the crush80 daemon is running with the keyboard there.
         if (root.kbdPresent)
             r.push(
-                { item: kbdRow, kind: "seg", vals: ["still", "music", "off"], get: function () { return Flags.kbdLights; }, set: function (v) { Flags.kbdLights = v; } },
-                { item: kbdColorRow, kind: "seg", vals: ["wall", "rgb"], get: function () { return Flags.kbdColors; }, set: function (v) { Flags.kbdColors = v; } },
-                { item: kbdBrightRow, kind: "seg", vals: [25, 50, 75, 100], get: function () { return Flags.kbdBrightness; }, set: function (v) { Flags.kbdBrightness = v; } }
+                { item: kbdRow, kind: "seg", vals: ["still", "music", "off"], get: function () { return root.kbdGet("lights", "music"); }, set: function (v) { root.kbdSet("lights", v); } },
+                { item: kbdColorRow, kind: "seg", vals: ["theme", "rainbow", "custom"], get: function () { return root.kbdGet("colors", "theme"); }, set: function (v) { root.kbdSet("colors", v); } },
+                { item: kbdStillRow, kind: "seg", vals: ["gradient", "wave", "breathe", "solid"], get: function () { return root.kbdGet("still", "gradient"); }, set: function (v) { root.kbdSet("still", v); } },
+                { item: kbdStyleRow, kind: "seg", vals: ["bars", "columns", "pulse"], get: function () { return root.kbdGet("music.style", "bars"); }, set: function (v) { root.kbdSet("music.style", v); } },
+                { item: kbdBrightRow, kind: "seg", vals: [25, 50, 75, 100], get: function () { return Number(root.kbdGet("brightness", "100")); }, set: function (v) { root.kbdSet("brightness", v); } }
             );
         r.push(
             { item: glyphRow, kind: "toggle", get: function () { return Flags.showGlyphs; }, set: function (v) { Flags.showGlyphs = v; } },
@@ -311,8 +350,8 @@ SettingsPage {
                 }
             }
 
-            // Crush80 RGB keyboard: the crush80 daemon reads these three flags and
-            // drives the keys; the shell never talks to the board.
+            // Crush80 RGB keyboard: a remote for the crush80 daemon's own settings
+            // (everything else: ~/.config/crush80/config); the shell never talks to the board.
             SettingsSection {
                 visible: root.kbdPresent
                 s: root.s
@@ -331,8 +370,8 @@ SettingsPage {
                     SettingsSeg {
                         s: root.s
                         options: [{ label: "Still", value: "still" }, { label: "Music", value: "music" }, { label: "Off", value: "off" }]
-                        value: Flags.kbdLights
-                        onPicked: (v) => Flags.kbdLights = v
+                        value: root.kbdGet("lights", "music")
+                        onPicked: (v) => root.kbdSet("lights", v)
                     }
                 }
 
@@ -340,15 +379,47 @@ SettingsPage {
                     id: kbdColorRow
                     surface: root
                     name: "Keyboard colours"
-                    sub: "The wallpaper palette, or a rainbow drifting across the board"
+                    sub: "The wallpaper palette, a rainbow, or your own colours (crush80 config)"
                     captionOnFocus: true
                     icon: "sparkles"
 
                     SettingsSeg {
                         s: root.s
-                        options: [{ label: "Wallpaper", value: "wall" }, { label: "RGB", value: "rgb" }]
-                        value: Flags.kbdColors
-                        onPicked: (v) => Flags.kbdColors = v
+                        options: [{ label: "Wallpaper", value: "theme" }, { label: "Rainbow", value: "rainbow" }, { label: "Custom", value: "custom" }]
+                        value: root.kbdGet("colors", "theme")
+                        onPicked: (v) => root.kbdSet("colors", v)
+                    }
+                }
+
+                SettingsRow {
+                    id: kbdStillRow
+                    surface: root
+                    name: "Keyboard look"
+                    sub: "At rest: a still gradient, a drifting wave, a slow breath, or one colour"
+                    captionOnFocus: true
+                    icon: "palette"
+
+                    SettingsSeg {
+                        s: root.s
+                        options: [{ label: "Gradient", value: "gradient" }, { label: "Wave", value: "wave" }, { label: "Breathe", value: "breathe" }, { label: "Solid", value: "solid" }]
+                        value: root.kbdGet("still", "gradient")
+                        onPicked: (v) => root.kbdSet("still", v)
+                    }
+                }
+
+                SettingsRow {
+                    id: kbdStyleRow
+                    surface: root
+                    name: "Keyboard music"
+                    sub: "Bars rising from the space bar, glowing columns, or the whole board on the beat"
+                    captionOnFocus: true
+                    icon: "music"
+
+                    SettingsSeg {
+                        s: root.s
+                        options: [{ label: "Bars", value: "bars" }, { label: "Columns", value: "columns" }, { label: "Pulse", value: "pulse" }]
+                        value: root.kbdGet("music.style", "bars")
+                        onPicked: (v) => root.kbdSet("music.style", v)
                     }
                 }
 
@@ -364,8 +435,8 @@ SettingsPage {
                     SettingsSeg {
                         s: root.s
                         options: [{ label: "25%", value: 25 }, { label: "50%", value: 50 }, { label: "75%", value: 75 }, { label: "100%", value: 100 }]
-                        value: Flags.kbdBrightness
-                        onPicked: (v) => Flags.kbdBrightness = v
+                        value: Number(root.kbdGet("brightness", "100"))
+                        onPicked: (v) => root.kbdSet("brightness", v)
                     }
                 }
             }
