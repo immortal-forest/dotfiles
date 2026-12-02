@@ -260,7 +260,7 @@ PillSurface {
                 return;
             }
             if (entry.action === "wallpaper") {
-                Quickshell.execDetached(["skwd-wall-v2"]);
+                Quickshell.execDetached(["skwd-pick"]);
                 root.requestClose();
                 return;
             }

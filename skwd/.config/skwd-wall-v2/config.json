@@ -10,12 +10,12 @@
       "cornerTR": 18,
       "displayMode": "slices",
       "enabled": true,
-      "expandedWidth": 660,
+      "expandedWidth": 950,
       "flipEffect": "Tonal Wipe",
       "gridLayout": "editorial",
       "hexCurve": "flat",
       "hexShape": "hexagon",
-      "lastAppliedKey": "static:Wuthering Waves/Jinhsi/jinhsi_new_year.jpg",
+      "lastAppliedKey": "static:Wuthering Waves/Shorekeeper/shorekeeper_a_new_dawn_ui.jpg",
       "presets": {
         "slices": [
           {
@@ -42,11 +42,11 @@
         ]
       },
       "roundCorners": true,
-      "skewOffset": 80,
+      "skewOffset": 115,
       "sliceEdgeTilt": 0,
-      "sliceHeight": 420,
-      "sliceSpacing": 6,
-      "sliceWidth": 190,
+      "sliceHeight": 605,
+      "sliceSpacing": 9,
+      "sliceWidth": 274,
       "sliceWobble": false,
       "startPosition": "applied",
       "visibleCount": 8
@@ -106,7 +106,7 @@
   "general": {
     "closeOnSelection": true,
     "filterBarAlwaysVisible": false,
-    "uiScale": 1.4
+    "uiScale": 2.02
   },
   "keys": {
     "colorNext": "none",

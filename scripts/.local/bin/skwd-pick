@@ -1,0 +1,42 @@
+#!/bin/sh
+# skwd-pick — open the skwd-wall picker at a per-monitor size.
+#
+# skwd-wall-v2 sizes the picker from config.json, read fresh on every launch:
+# general.uiScale scales only the chrome (bar, swatches, text), while the
+# cards are fixed logical pixels (sliceWidth/Height, expandedWidth, ...). So
+# scale both by a per-monitor factor before starting it. The factor last
+# applied is remembered, so sizes changed in skwd's own settings on any
+# monitor are kept (converted back to factor 1 first).
+factor_for() {
+    case "$1" in
+        eDP-2) echo 1 ;;        # laptop, 1600x1000 logical: the sizes as set
+        DP-1)  echo 1.44 ;;     # MSI, 2560x1440 logical: same share of screen
+        *)     echo 1 ;;
+    esac
+}
+
+cfg="${SKWD_WALL_V2_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/skwd-wall-v2/config.json}"
+state="${XDG_CACHE_HOME:-$HOME/.cache}/astralis/skwd-pick-factor"
+mon="$(hyprctl monitors -j | jq -r '.[] | select(.focused) | .name')"
+new="$(factor_for "$mon")"
+old="$(cat "$state" 2>/dev/null || echo 1)"
+
+if [ -f "$cfg" ] && [ "$old" != "$new" ]; then
+    real="$(readlink -f "$cfg")"
+    tmp="$(mktemp "${real}.XXXXXX")"
+    chmod --reference="$real" "$tmp"
+    if jq --argjson o "$old" --argjson n "$new" '
+        def rs: if type == "number" then (. / $o * $n * 100 | round) / 100 else . end;
+        def ri: if type == "number" then (. / $o | round) * $n | round else . end;
+        .general.uiScale |= rs
+        | .components.wallpaperSelector |= (
+            reduce ("sliceWidth", "sliceHeight", "expandedWidth", "skewOffset", "sliceSpacing") as $k
+                (.; if has($k) then .[$k] |= ri else . end))
+    ' "$real" >"$tmp" && mv "$tmp" "$real"; then
+        mkdir -p "${state%/*}" && echo "$new" >"$state"
+    else
+        rm -f "$tmp"
+    fi
+fi
+
+exec skwd-wall-v2 "$@"
