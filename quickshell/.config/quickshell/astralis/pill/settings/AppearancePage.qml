@@ -115,6 +115,7 @@ SettingsPage {
                 { item: kbdColorRow, kind: "seg", vals: ["theme", "rainbow", "custom"], get: function () { return root.kbdGet("colors", "theme"); }, set: function (v) { root.kbdSet("colors", v); } },
                 { item: kbdStillRow, kind: "seg", vals: ["gradient", "wave", "breathe", "solid"], get: function () { return root.kbdGet("still", "gradient"); }, set: function (v) { root.kbdSet("still", v); } },
                 { item: kbdStyleRow, kind: "seg", vals: ["bars", "columns", "pulse"], get: function () { return root.kbdGet("music.style", "bars"); }, set: function (v) { root.kbdSet("music.style", v); } },
+                { item: kbdTypingRow, kind: "seg", vals: ["off", "glow", "ripple"], get: function () { return root.kbdGet("typing", "off"); }, set: function (v) { root.kbdSet("typing", v); } },
                 { item: kbdBrightRow, kind: "seg", vals: [25, 50, 75, 100], get: function () { return Number(root.kbdGet("brightness", "100")); }, set: function (v) { root.kbdSet("brightness", v); } }
             );
         r.push(
@@ -420,6 +421,22 @@ SettingsPage {
                         options: [{ label: "Bars", value: "bars" }, { label: "Columns", value: "columns" }, { label: "Pulse", value: "pulse" }]
                         value: root.kbdGet("music.style", "bars")
                         onPicked: (v) => root.kbdSet("music.style", v)
+                    }
+                }
+
+                SettingsRow {
+                    id: kbdTypingRow
+                    surface: root
+                    name: "Keyboard typing"
+                    sub: "A key you press lights up, or sends a ring across the board"
+                    captionOnFocus: true
+                    icon: "type"
+
+                    SettingsSeg {
+                        s: root.s
+                        options: [{ label: "Off", value: "off" }, { label: "Glow", value: "glow" }, { label: "Ripple", value: "ripple" }]
+                        value: root.kbdGet("typing", "off")
+                        onPicked: (v) => root.kbdSet("typing", v)
                     }
                 }
 
