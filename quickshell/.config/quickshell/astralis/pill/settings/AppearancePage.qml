@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Quickshell
-import Quickshell.Io
 import ".."
 import "../../colors"
 import "../../services"
@@ -28,59 +26,6 @@ SettingsPage {
     id: root
 
     contentY: flick.contentY
-
-    /**
-     * The Crush80 keyboard section belongs to a separate project (the crush80
-     * lights daemon, ~/dev/crush80-re/host). astralis doesn't depend on it:
-     * the section shows only while that daemon is running AND reports the
-     * keyboard connected (its pid + status files in $XDG_RUNTIME_DIR), and
-     * is re-checked each time the page opens. No daemon, or no keyboard: hidden.
-     */
-    property bool kbdPresent: false
-    Process {
-        id: kbdProbe
-        command: ["sh", "-c", "d=${XDG_RUNTIME_DIR:-/tmp}; kill -0 \"$(cat \"$d/crush80.pid\" 2>/dev/null)\" 2>/dev/null"
-            + " && s=$(cat \"$d/crush80.status\" 2>/dev/null) && case \"$s\" in ''|waiting*|'keyboard found'*) exit 1;; esac"]
-        onExited: (code) => root.kbdPresent = (code === 0)
-    }
-    Component.onCompleted: kbdProbe.running = true
-    onActiveChanged: if (active) kbdProbe.running = true
-
-    /**
-     * The rows are a remote for crush80's own settings file (plain `key = value`,
-     * owned by the daemon): read here, changed with `crush80 set`, so they show
-     * what the file says even when it's edited by hand or the Super+Shift+K bind.
-     */
-    readonly property string kbdBin: Quickshell.env("HOME") + "/.local/bin/crush80"
-    property var kbd: ({})
-    FileView {
-        path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/crush80/config"
-        watchChanges: true
-        printErrors: false
-        onFileChanged: reload()
-        onLoaded: root.kbd = root.parseKbd(text())
-    }
-    function parseKbd(t) {
-        const o = {};
-        for (const line of t.split("\n")) {
-            const s = line.trim();
-            if (!s || s[0] === "#")
-                continue;
-            const c = s.indexOf(" # ");
-            const body = c >= 0 ? s.slice(0, c) : s;
-            const eq = body.indexOf("=");
-            if (eq > 0)
-                o[body.slice(0, eq).trim()] = body.slice(eq + 1).trim();
-        }
-        return o;
-    }
-    function kbdGet(k, d) { return root.kbd[k] !== undefined ? root.kbd[k] : d; }
-    function kbdSet(k, v) {
-        const o = Object.assign({}, root.kbd);
-        o[k] = String(v);
-        root.kbd = o; // show it now; the file change confirms it
-        Quickshell.execDetached([root.kbdBin, "set", k, String(v)]);
-    }
 
     readonly property var vizLayouts: [
         { label: "Top", value: "top" }, { label: "Bottom", value: "bottom" },
@@ -108,16 +53,6 @@ SettingsPage {
             { item: vizCycleRow, kind: "toggle", get: function () { return Flags.vizColorCycle; }, set: function (v) { Flags.vizColorCycle = v; } },
             { item: vizFillRow, kind: "seg", vals: ["transparent", "opaque"], get: function () { return Flags.vizFill; }, set: function (v) { Flags.vizFill = v; } },
         );
-        // Keyboard rows only exist while the crush80 daemon is running with the keyboard there.
-        if (root.kbdPresent)
-            r.push(
-                { item: kbdRow, kind: "seg", vals: ["still", "music", "off"], get: function () { return root.kbdGet("lights", "music"); }, set: function (v) { root.kbdSet("lights", v); } },
-                { item: kbdColorRow, kind: "seg", vals: ["theme", "rainbow", "custom"], get: function () { return root.kbdGet("colors", "theme"); }, set: function (v) { root.kbdSet("colors", v); } },
-                { item: kbdStillRow, kind: "seg", vals: ["gradient", "wave", "breathe", "solid"], get: function () { return root.kbdGet("still", "gradient"); }, set: function (v) { root.kbdSet("still", v); } },
-                { item: kbdStyleRow, kind: "seg", vals: ["bars", "columns", "pulse"], get: function () { return root.kbdGet("music.style", "bars"); }, set: function (v) { root.kbdSet("music.style", v); } },
-                { item: kbdTypingRow, kind: "seg", vals: ["off", "glow", "ripple"], get: function () { return root.kbdGet("typing", "off"); }, set: function (v) { root.kbdSet("typing", v); } },
-                { item: kbdBrightRow, kind: "seg", vals: [25, 50, 75, 100], get: function () { return Number(root.kbdGet("brightness", "100")); }, set: function (v) { root.kbdSet("brightness", v); } }
-            );
         r.push(
             { item: glyphRow, kind: "toggle", get: function () { return Flags.showGlyphs; }, set: function (v) { Flags.showGlyphs = v; } },
             { item: scaleRow, kind: "seg", vals: [0.9, 1.0, 1.1, 1.25], get: function () { return Flags.uiScale; }, set: function (v) { Flags.uiScale = v; } },
@@ -347,113 +282,6 @@ SettingsPage {
                         options: [{ label: "Transparent", value: "transparent" }, { label: "Opaque", value: "opaque" }]
                         value: Flags.vizFill
                         onPicked: (v) => Flags.vizFill = v
-                    }
-                }
-            }
-
-            // Crush80 RGB keyboard: a remote for the crush80 daemon's own settings
-            // (everything else: ~/.config/crush80/config); the shell never talks to the board.
-            SettingsSection {
-                visible: root.kbdPresent
-                s: root.s
-                surface: root
-                title: "Keyboard"
-                key: "appearance/keyboard"
-
-                SettingsRow {
-                    id: kbdRow
-                    surface: root
-                    name: "Keyboard lights"
-                    sub: "Still, or the keys play the music and settle back when it stops"
-                    captionOnFocus: true
-                    icon: "keyboard"
-
-                    SettingsSeg {
-                        s: root.s
-                        options: [{ label: "Still", value: "still" }, { label: "Music", value: "music" }, { label: "Off", value: "off" }]
-                        value: root.kbdGet("lights", "music")
-                        onPicked: (v) => root.kbdSet("lights", v)
-                    }
-                }
-
-                SettingsRow {
-                    id: kbdColorRow
-                    surface: root
-                    name: "Keyboard colours"
-                    sub: "The wallpaper palette, a rainbow, or your own colours (crush80 config)"
-                    captionOnFocus: true
-                    icon: "sparkles"
-
-                    SettingsSeg {
-                        s: root.s
-                        options: [{ label: "Wallpaper", value: "theme" }, { label: "Rainbow", value: "rainbow" }, { label: "Custom", value: "custom" }]
-                        value: root.kbdGet("colors", "theme")
-                        onPicked: (v) => root.kbdSet("colors", v)
-                    }
-                }
-
-                SettingsRow {
-                    id: kbdStillRow
-                    surface: root
-                    name: "Keyboard look"
-                    sub: "At rest: a still gradient, a drifting wave, a slow breath, or one colour"
-                    captionOnFocus: true
-                    icon: "palette"
-
-                    SettingsSeg {
-                        s: root.s
-                        options: [{ label: "Gradient", value: "gradient" }, { label: "Wave", value: "wave" }, { label: "Breathe", value: "breathe" }, { label: "Solid", value: "solid" }]
-                        value: root.kbdGet("still", "gradient")
-                        onPicked: (v) => root.kbdSet("still", v)
-                    }
-                }
-
-                SettingsRow {
-                    id: kbdStyleRow
-                    surface: root
-                    name: "Keyboard music"
-                    sub: "Bars rising from the space bar, glowing columns, or the whole board on the beat"
-                    captionOnFocus: true
-                    icon: "music"
-
-                    SettingsSeg {
-                        s: root.s
-                        options: [{ label: "Bars", value: "bars" }, { label: "Columns", value: "columns" }, { label: "Pulse", value: "pulse" }]
-                        value: root.kbdGet("music.style", "bars")
-                        onPicked: (v) => root.kbdSet("music.style", v)
-                    }
-                }
-
-                SettingsRow {
-                    id: kbdTypingRow
-                    surface: root
-                    name: "Keyboard typing"
-                    sub: "A key you press lights up, or sends a ring across the board"
-                    captionOnFocus: true
-                    icon: "type"
-
-                    SettingsSeg {
-                        s: root.s
-                        options: [{ label: "Off", value: "off" }, { label: "Glow", value: "glow" }, { label: "Ripple", value: "ripple" }]
-                        value: root.kbdGet("typing", "off")
-                        onPicked: (v) => root.kbdSet("typing", v)
-                    }
-                }
-
-                SettingsRow {
-                    id: kbdBrightRow
-                    last: true
-                    surface: root
-                    name: "Keyboard brightness"
-                    sub: "How bright the keys glow, still and music alike"
-                    captionOnFocus: true
-                    icon: "sun"
-
-                    SettingsSeg {
-                        s: root.s
-                        options: [{ label: "25%", value: 25 }, { label: "50%", value: 50 }, { label: "75%", value: 75 }, { label: "100%", value: 100 }]
-                        value: Number(root.kbdGet("brightness", "100"))
-                        onPicked: (v) => root.kbdSet("brightness", v)
                     }
                 }
             }
