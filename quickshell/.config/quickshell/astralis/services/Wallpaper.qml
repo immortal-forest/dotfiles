@@ -120,32 +120,43 @@ Singleton {
     }
 
     /**
-     * Redraw the screens left after a monitor unplugs. skwd-walld (beta.26)
-     * reaps the still renderer that every output shares when ANY output
-     * departs, and only spawns a new one when an output is added, so pulling
-     * the MSI's cable left the laptop bare until it was plugged back in. 4 s
-     * after a removal with no re-add (a monitor waking from standby re-plugs
-     * within ~3 s, and skwd restores that itself), ask skwd to re-apply each
-     * connected output's current wallpaper.
+     * Bring the wallpaper back when skwd-walld (beta.26) loses it. It reaps the
+     * still renderer every output shares when ANY output departs and respawns
+     * it only when it sees an output added. Two ways that leaves screens bare:
+     *   - unplugging the MSI: nothing is added, so the laptop stays bare;
+     *   - a fast wake bounce: the NVIDIA flip timeout drops DP-1's wl_output
+     *     and it returns ~0.4 s later, skwd folds remove+add into one
+     *     reconcile, reaps, and never restores (a 3 s bounce restores fine).
+     * So 4 s after any monitor event, and once at shell start (a reload fixes
+     * it), re-apply skwd's current wallpaper on every connected output that
+     * has no background layer. Nothing else uses that layer; if the
+     * wallpaper is up this does nothing, so no transition or re-theme.
      */
     readonly property string redrawScript: '
         command -v skwd-helm >/dev/null && command -v jq >/dev/null || exit 0
+        drawn="$(hyprctl layers -j | jq -r "to_entries[] | select((.value.levels[\\"0\\"] // []) | length > 0) | .key")"
         skwd-helm current --json | jq -r ".outputs[] | select(.connected) | [.name, (.current // .path // empty)] | @tsv" |
-        while IFS="\t" read -r o p; do
-            [ -n "$p" ] && skwd-helm apply "$p" --output "$o"
+        while IFS="$(printf "\\t")" read -r o p; do
+            [ -n "$p" ] || continue
+            printf "%s\\n" "$drawn" | grep -qxF "$o" && continue
+            echo "astralis: no wallpaper on $o, re-applying $p" >&2
+            skwd-helm apply "$p" --output "$o"
         done'
     Timer {
         id: redraw
         interval: 4000
         onTriggered: Quickshell.execDetached(["sh", "-c", root.redrawScript])
     }
+    Timer {
+        interval: 10000     // past skwd-walld's own login restore
+        running: true
+        onTriggered: redraw.restart()
+    }
     Connections {
         target: Hyprland
         function onRawEvent(event) {
-            if (event.name === "monitorremoved" || event.name === "monitorremovedv2")
+            if (event.name.startsWith("monitorremoved") || event.name.startsWith("monitoradded"))
                 redraw.restart();
-            else if (event.name === "monitoradded" || event.name === "monitoraddedv2")
-                redraw.stop();
         }
     }
 }
